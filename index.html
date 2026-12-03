@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>접근성 지도 (Barrier-Free Map) - 모두의 길</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="css/style.css?v=detaildock1">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @media (min-width: 1600px) {
+      .soongsil-ad { display: flex !important; align-items: stretch; width: 350px; height: 58px; overflow: hidden; border: 1px solid #d4e5ef; border-radius: 10px; background: #fff; color: #07537b; text-decoration: none; }
+      .soongsil-ad:hover { box-shadow: 0 2px 10px #07537b22; }
+      .soongsil-ad-image { width: 150px; height: auto; align-self: center; object-fit: contain; padding-left: 8px; }
+      .soongsil-ad-copy { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 0 9px; line-height: 1.35; }
+      .soongsil-ad-label { font-size: 9px; color: #54758a; }
+      .soongsil-ad-copy strong { font-size: 13px; white-space: nowrap; }
+      .soongsil-ad-copy > span:last-child { font-size: 10px; color: #4b6a7d; white-space: nowrap; }
+      .soongsil-ad-arrow { align-self: center; margin-left: auto; margin-right: 10px; font-size: 16px; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 flex flex-col h-screen overflow-hidden">
+
+  <!-- 1. 최상단 네비게이션 헤더 -->
+  <header class="bg-white border-b border-slate-200 z-30 shrink-0">
+    <div class="px-4 py-2.5 flex items-center justify-between gap-4">
+      <!-- 서비스 로고 및 타이틀 -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-md">
+          <i class="fas fa-universal-access text-xl"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base font-extrabold text-slate-900 tracking-tight">접근성 지도</h1>
+            <span class="text-[10px] bg-brand-100 text-brand-800 font-bold px-2 py-0.5 rounded-full">OpenStreetMap</span>
+            <span class="text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded-full hidden lg:inline"><i class="fas fa-check-circle mr-1"></i>서초구 데이터 및 예시 시설 470개소</span>
+          </div>
+          <p class="text-[11px] text-slate-500 hidden sm:block">서초구 무장애가게 현황 기반 지도 · 일부 시설 정보 확인 필요</p>
+        </div>
+      </div>
+
+      <!-- 상위 메뉴 탭 (IA 메뉴 구성표 반영) -->
+      <nav id="main-navigation" class="hidden md:flex items-center gap-1 text-xs font-semibold text-slate-600 bg-slate-100 p-1 rounded-xl">
+        <button aria-pressed="true" onclick="FiltersManager.resetFilters()" class="px-3 py-1.5 rounded-lg bg-white text-brand-700 shadow-sm transition">
+          <i class="fas fa-search-location mr-1.5"></i>시설 찾기
+        </button>
+        <button onclick="if(DetailsPanel.currentFacility) DetailsPanel.open(DetailsPanel.currentFacility); else showToast('지도에서 시설을 먼저 선택해주세요.');" class="px-3 py-1.5 rounded-lg hover:text-slate-900 transition">
+          <i class="fas fa-info-circle mr-1.5"></i>시설 정보
+        </button>
+        <button onclick="if(DetailsPanel.currentFacility) { DetailsPanel.openDirectionsModal(); } else { showToast('지도에서 시설을 먼저 선택해주세요.'); }" class="px-3 py-1.5 rounded-lg hover:text-slate-900 transition">
+          <i class="fas fa-route mr-1.5"></i>이동·공유
+        </button>
+        <button onclick="ReportModal.open()" class="px-3 py-1.5 rounded-lg hover:text-slate-900 transition">
+          <i class="fas fa-bullhorn mr-1.5"></i>정보 제보
+        </button>
+      </nav>
+
+      <!-- 발표용 예시 광고 -->
+      <a href="https://www.ssu.ac.kr/" target="_blank" rel="noopener noreferrer" aria-label="숭실대학교 홈페이지 열기, 예시 광고" style="display:none" class="soongsil-ad">
+        <img class="soongsil-ad-image" src="assets/soongsil-signature.jpg" alt="">
+        <span class="soongsil-ad-copy"><span class="soongsil-ad-label">예시 광고 · 숭실대학교</span><strong>당신의 가능성을 넓히는 곳</strong><span>숭실대학교 알아보기</span></span>
+        <span aria-hidden="true" class="soongsil-ad-arrow">↗</span>
+      </a>
+
+      <!-- 우측 컨트롤 버튼들 -->
+      <div class="flex items-center gap-2">
+        <!-- OpenStreetMap API Secret Key 설정 버튼 -->
+        <button type="button" onclick="SeoulDataAPI.showStatus()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700">공공데이터 연결</button>
+
+        <a href="https://moduui-gil.huang-jensen-chips.chatgpt.site/reports.html" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700">제보 관리</a>
+        <!-- 고대비 모드 토글 (접근성 기능) -->
+        <button id="high-contrast-toggle-btn" aria-label="고대비 모드 전환" class="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs transition" title="고대비 모드 전환">
+          <i class="fas fa-adjust text-base"></i>
+        </button>
+
+        <!-- 신규 시설 제보하기 버튼 -->
+        <button onclick="ReportModal.open()" class="flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">
+          <i class="fas fa-plus"></i>
+          <span>제보 작성</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2. 메인 컨텐츠 영역 (사이드바 + 지도) -->
+  <div class="relative flex-1 flex overflow-hidden">
+    
+    <!-- 좌측 사이드바: 검색 & 필터 & 시설 리스트 -->
+    <button id="btn-toggle-list" type="button" aria-expanded="true" class="mobile-list-toggle">지도 보기</button>
+    <aside id="main-sidebar" class="w-full md:w-96 bg-white border-r border-slate-200 z-20 flex flex-col shrink-0 h-full shadow-lg transition-transform duration-300">
+      
+      <!-- 상단 검색창 -->
+      <div class="p-3.5 border-b border-slate-100">
+        <div class="relative">
+          <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 text-sm"></i>
+          <input type="text" id="search-input" aria-label="시설 검색" placeholder="시설명, 주소, 접근성 키워드 검색..."
+                 class="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" />
+          <button aria-label="검색어 지우기" onclick="document.getElementById('search-input').value=''; document.getElementById('search-input').dispatchEvent(new Event('input'));" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-600 text-xs">
+            <i class="fas fa-times-circle"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- 장애 유형 필터 (다중 선택 가능) -->
+      <div class="px-3.5 py-3 border-b border-slate-100">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-slate-700"><i class="fas fa-wheelchair mr-1 text-brand-600"></i>장애 유형 필터</span>
+          <span class="text-[10px] text-slate-600">중복 선택 가능</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 text-xs">
+          <button data-type="wheelchair" class="disability-filter-btn flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border border-slate-200 bg-white font-medium text-slate-700 hover:border-brand-300 transition">
+            <i class="fas fa-wheelchair text-brand-600"></i>
+            <span>휠체어 이용자</span>
+          </button>
+          <button data-type="visual" class="disability-filter-btn flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border border-slate-200 bg-white font-medium text-slate-700 hover:border-brand-300 transition">
+            <i class="fas fa-blind text-amber-600"></i>
+            <span>시각장애인</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 시설 종류 필터 (가로 칩 스크롤) -->
+      <div class="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/50">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-bold text-slate-700"><i class="fas fa-tags mr-1 text-slate-500"></i>시설 종류</span>
+          <!-- 턱 없음 전용 토글 -->
+          <label class="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 cursor-pointer">
+            <input type="checkbox" id="step-free-toggle" class="rounded text-brand-600 focus:ring-brand-500 w-3.5 h-3.5">
+            <span>턱 없음만</span>
+          </label>
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
+          <button data-category="all" class="category-filter-btn active shrink-0 px-3 py-1 rounded-full bg-slate-900 text-white font-medium transition">
+            전체
+          </button>
+          <button data-category="cafe" class="category-filter-btn shrink-0 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+            ☕ 카페
+          </button>
+          <button data-category="restaurant" class="category-filter-btn shrink-0 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+            🍽️ 음식점
+          </button>
+          <button data-category="culture" class="category-filter-btn shrink-0 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+            🏛️ 문화시설
+          </button>
+          <button data-category="public" class="category-filter-btn shrink-0 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+            🏢 공공기관
+          </button>
+          <button data-category="restroom" class="category-filter-btn shrink-0 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+            🚻 공공화장실
+          </button>
+        </div>
+      </div>
+
+      <!-- 리스트 헤더 (개수 및 리셋) -->
+      <div class="px-3.5 py-2 flex items-center justify-between text-xs text-slate-500 bg-white border-b border-slate-100">
+        <span id="search-result-count" class="font-bold text-slate-800">시설 검색 중...</span>
+        <button id="filter-reset-btn" class="text-xs text-brand-600 hover:text-brand-800 font-medium flex items-center gap-1">
+          <i class="fas fa-undo-alt text-[10px]"></i>필터 초기화
+        </button>
+      </div>
+
+      <!-- 시설 리스트 컨테이너 -->
+      <div id="facility-list-container" class="flex-1 overflow-y-auto p-3.5 space-y-2">
+        <!-- JS로 동적 렌더링 -->
+      </div>
+    </aside>
+
+    <!-- 우측 인터랙티브 지도 컨테이너 -->
+    <main class="flex-1 relative h-full">
+      <button id="sidebar-toggle" type="button" class="sidebar-toggle" aria-controls="main-sidebar" aria-expanded="true" aria-label="시설 목록 접기" title="시설 목록 접기"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M9 4v16"></path></svg></button>
+      <div id="map-container" class="w-full h-full z-10"></div>
+
+      <!-- 지도 위 플로팅 버튼들 -->
+      <div class="absolute top-4 right-4 z-20 flex flex-col gap-2">
+        <!-- 내 위치 이동 버튼 -->
+        <button id="btn-my-location" aria-label="현재 위치로 이동" class="w-10 h-10 bg-white rounded-xl shadow-md border border-slate-200 flex items-center justify-center text-slate-700 hover:text-brand-600 hover:bg-slate-50 transition" title="내 위치로 이동">
+          <i class="fas fa-crosshairs text-base"></i>
+        </button>
+      </div>
+
+      <!-- 하단 "찾기 과제" 퀵 액션 카드 바 (기획서 IA 하단 반영) -->
+      <div class="absolute bottom-6 left-4 right-4 md:left-6 md:right-16 z-20 pointer-events-none">
+        <div class="max-w-4xl mx-auto bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3.5 pointer-events-auto">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-extrabold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200">
+                <i class="fas fa-compass mr-1"></i>찾기 과제
+              </span>
+              <span class="text-xs text-slate-600 font-medium">원하는 상황을 클릭하면 지도가 바로 안내합니다:</span>
+            </div>
+          </div>
+          
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <!-- 과제 1 -->
+            <button id="task-btn-wheelchair-cafe" class="group text-left p-2.5 rounded-xl border border-slate-200 hover:border-brand-500 hover:bg-brand-50/60 transition bg-white shadow-sm">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800 group-hover:text-brand-700">
+                <span class="w-5 h-5 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-[10px] shrink-0 font-extrabold">1</span>
+                <span>“휠체어로 갈 수 있는 카페”</span>
+              </div>
+              <p class="text-[10px] text-slate-500 mt-1 pl-6">기대 경로: 휠체어 + 카페 필터</p>
+            </button>
+
+            <!-- 과제 2 -->
+            <button id="task-btn-check-step" class="group text-left p-2.5 rounded-xl border border-slate-200 hover:border-amber-500 hover:bg-amber-50/60 transition bg-white shadow-sm">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800 group-hover:text-amber-700">
+                <span class="w-5 h-5 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-[10px] shrink-0 font-extrabold">2</span>
+                <span>“이 식당 입구에 턱이 있나요?”</span>
+              </div>
+              <p class="text-[10px] text-slate-500 mt-1 pl-6">기대 경로: 시설 상세 > 입구 턱/사진</p>
+            </button>
+
+            <!-- 과제 3 -->
+            <button id="task-btn-report-wrong" class="group text-left p-2.5 rounded-xl border border-slate-200 hover:border-purple-500 hover:bg-purple-50/60 transition bg-white shadow-sm">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800 group-hover:text-purple-700">
+                <span class="w-5 h-5 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center text-[10px] shrink-0 font-extrabold">3</span>
+                <span>“잘못된 정보를 알리고 싶어요”</span>
+              </div>
+              <p class="text-[10px] text-slate-500 mt-1 pl-6">기대 경로: 정보 제보 > 제보 작성</p>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- 3. 시설 상세 정보 슬라이드 패널 (사이드오버 / 바텀시트) -->
+    <div id="panel-backdrop" class="fixed inset-0 bg-black/40 z-30 hidden backdrop-blur-[1px] transition-opacity"></div>
+    
+    <aside id="facility-details-panel" aria-label="시설 상세" aria-hidden="true" inert class="fixed inset-y-0 right-0 w-full sm:w-[480px] bg-white shadow-2xl z-40 transform translate-x-full transition-transform duration-300 ease-in-out flex flex-col">
+      <!-- 상세 헤더 -->
+      <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span id="detail-category" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-brand-100 text-brand-700"></span>
+            <span id="detail-verified-badge" class="text-xs text-emerald-700 font-medium"></span>
+          </div>
+          <h2 id="detail-title" class="text-lg font-extrabold text-slate-900"></h2>
+        </div>
+        <button id="close-details-btn" aria-label="시설 상세 닫기" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 flex items-center justify-center text-slate-600 transition">
+          <i class="fas fa-times text-sm"></i>
+        </button>
+      </div>
+
+      <!-- 상세 스크롤 본문 -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+        
+        <!-- 출입구 단차(턱) 및 경사로 핵심 카드 (사용자 요구 중점) -->
+        <div id="detail-entrance-summary"></div>
+
+        <!-- 기본 정보 -->
+        <div class="bg-white p-3.5 rounded-xl border border-slate-100 shadow-sm space-y-2 text-xs">
+          <div class="flex items-start gap-2">
+            <i class="fas fa-map-marker-alt text-slate-600 mt-0.5 shrink-0"></i>
+            <span id="detail-address" class="text-slate-700"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <i class="fas fa-phone text-slate-600 shrink-0"></i>
+            <span id="detail-phone" class="text-slate-700"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <i class="fas fa-clock text-slate-600 shrink-0"></i>
+            <span id="detail-hours" class="text-slate-700"></span>
+          </div>
+          <p id="detail-description" class="text-slate-600 pt-1.5 border-t border-slate-100 leading-relaxed"></p>
+        </div>
+
+        <!-- 세부 접근성 현황 체크리스트 -->
+        <div>
+          <h3 class="text-xs font-bold text-slate-900 mb-2 flex items-center gap-1.5">
+            <i class="fas fa-clipboard-check text-brand-600"></i>접근성 확인 항목
+          </h3>
+          <div id="detail-checklist" class="space-y-2"></div>
+        </div>
+
+        <!-- 현장 접근성 사진 갤러리 -->
+        <div>
+          <h3 class="text-xs font-bold text-slate-900 mb-2 flex items-center justify-between">
+            <span class="flex items-center gap-1.5"><i class="fas fa-camera text-brand-600"></i>접근성 확인 사진</span>
+            <span class="text-[10px] text-slate-600 font-normal">사진을 누르면 크게 볼 수 있습니다</span>
+          </h3>
+          <div id="detail-photos-list" class="grid grid-cols-2 gap-2"></div>
+        </div>
+
+      </div>
+
+      <!-- 상세 하단 액션 버튼 바 (이동·공유 및 제보) -->
+      <div class="p-4 border-t border-slate-200 bg-slate-50 flex items-center gap-2">
+        <!-- 길 찾기 (외부 지도 서비스) -->
+        <button id="detail-directions-btn" class="flex-1 py-2.5 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition">
+          <i class="fas fa-route"></i>
+          <span>길 찾기</span>
+        </button>
+
+        <!-- 링크 공유 -->
+        <button id="detail-share-btn" class="py-2.5 px-3.5 rounded-xl border border-slate-300 hover:bg-white text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+          <i class="fas fa-share-alt"></i>
+          <span>공유</span>
+        </button>
+
+        <!-- 정보 제보 -->
+        <button id="detail-report-btn" class="py-2.5 px-3.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold text-xs flex items-center justify-center gap-1.5 transition" title="틀리거나 바뀐 정보 알리기">
+          <i class="fas fa-flag"></i>
+          <span>수정 제보</span>
+        </button>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- 5. 모달: 정보 제보 (IA 메뉴 구성표 "정보 제보") -->
+  <div id="report-modal" style="z-index: 100" role="dialog" aria-modal="true" aria-labelledby="report-modal-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200">
+      <!-- 헤더 -->
+      <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-lg bg-brand-100 text-brand-600 flex items-center justify-center">
+            <i class="fas fa-bullhorn text-sm"></i>
+          </div>
+          <div>
+            <h3 id="report-modal-title" class="text-sm font-bold text-slate-900">정보 제보 작성</h3>
+            <p class="text-[11px] text-slate-500">잘못되었거나 없는 접근성 정보를 알려주세요.</p>
+          </div>
+        </div>
+        <button id="close-report-btn" aria-label="제보 닫기" class="text-slate-600 hover:text-slate-600">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+
+      <!-- 본문 입력 폼 -->
+      <form id="report-form" class="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
+        
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">시설명 <span class="text-rose-500">*</span></label>
+          <input type="text" id="report-facility-name" required placeholder="예: 스타벅스 시청점"
+                 class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-brand-500 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">시설 분류</label>
+            <select id="report-facility-category" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-brand-500 focus:outline-none bg-white">
+              <option value="cafe">카페</option>
+              <option value="restaurant">음식점</option>
+              <option value="culture">문화시설</option>
+              <option value="public">공공기관</option>
+              <option value="restroom">공공화장실</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">위치/주소</label>
+            <input type="text" id="report-facility-address" placeholder="예: 서울 중구 세종대로"
+                   class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-brand-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- 핵심: 입구 턱 유무 및 높이 제보 -->
+        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+          <label class="block font-bold text-slate-800">
+            <i class="fas fa-door-open text-brand-600 mr-1"></i>출입구 턱(단차) 여부
+          </label>
+          <div class="flex items-center gap-4">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input type="radio" name="report-step-has" value="no" checked class="text-brand-600 focus:ring-brand-500">
+              <span class="font-medium text-emerald-700">턱 없음 (평지 0cm)</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input type="radio" name="report-step-has" value="yes" class="text-brand-600 focus:ring-brand-500">
+              <span class="font-medium text-amber-700">턱 있음</span>
+            </label>
+          </div>
+          
+          <div id="report-step-height-wrap" class="hidden pt-1 flex items-center gap-2">
+            <span class="text-slate-600">예상 턱 높이:</span>
+            <input type="number" id="report-step-height" value="10" min="1" max="100" class="w-20 px-2.5 py-1 border border-slate-300 rounded text-xs" />
+            <span class="text-slate-600">cm</span>
+          </div>
+        </div>
+
+        <!-- 접근성 항목 체크박스들 -->
+        <div>
+          <label class="block font-bold text-slate-700 mb-1.5">접근성 편의 항목 확인</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:bg-slate-50">
+              <input type="checkbox" id="report-check-ramp" checked class="rounded text-brand-600">
+              <span>경사로 설치됨</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:bg-slate-50">
+              <input type="checkbox" id="report-check-elevator" class="rounded text-brand-600">
+              <span>엘리베이터 있음</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:bg-slate-50">
+              <input type="checkbox" id="report-check-restroom" class="rounded text-brand-600">
+              <span>장애인 화장실 있음</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:bg-slate-50">
+              <input type="checkbox" id="report-check-dog" checked class="rounded text-brand-600">
+              <span>안내견 동반 가능</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 사진 첨부 -->
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">
+            현장 사진 첨부 <span class="text-slate-600 font-normal">(입구 턱, 경사로 등)</span>
+          </label>
+          <input type="file" id="report-photo-input" accept="image/*" class="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100" />
+          <div id="report-photo-preview"></div>
+        </div>
+
+        <!-- 상세 제보 내용 -->
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">제보 상세 내용</label>
+          <textarea id="report-content" rows="3" placeholder="예: 입구에 턱이 생겼어요, 경사로가 철거되었어요, 휠체어 진입이 원활합니다 등"
+                    class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-brand-500 focus:outline-none"></textarea>
+        </div>
+
+        <!-- 하단 제출 버튼 -->
+        <div class="pt-2">
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-md transition">
+            제보 등록하기
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 6. 플로팅 내비게이션 패널: 배리어프리 길 찾기 & 보행 취약점(계단/급경사) 안내 (구글맵 스타일) -->
+  <div id="directions-modal" class="fixed top-16 right-3 sm:right-6 z-50 hidden w-[95vw] sm:w-[430px] max-h-[82vh] flex-col bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200 pointer-events-auto transition-all duration-300">
+    <div class="flex flex-col h-full overflow-hidden">
+      
+      <!-- 패널 헤더 (드래그/닫기/최소화) -->
+      <div class="p-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/90 shrink-0">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-md">
+            <i class="fas fa-route text-sm"></i>
+          </div>
+          <div>
+            <h3 class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+              <span>배리어프리 길 찾기</span>
+              
+            </h3>
+            <p class="text-[10px] text-slate-500">보행 경로 및 주변 출입구 정보</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="nav-toggle-collapse-btn" onclick="NavigationEngine.toggleCollapse()" class="w-7 h-7 rounded-lg hover:bg-slate-200 text-slate-600 text-xs flex items-center justify-center transition" title="패널 접기/펼치기">
+            <i id="nav-collapse-icon" class="fas fa-chevron-up"></i>
+          </button>
+          <button onclick="NavigationEngine.closeModal()" class="w-7 h-7 rounded-lg hover:bg-rose-100 text-slate-600 hover:text-rose-600 text-xs flex items-center justify-center transition" title="길찾기 종료">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- 모달 스크롤 본문 -->
+      <div id="nav-body-container" class="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
+        
+        <!-- 출발지 & 도착지 선택 박스 -->
+        <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+          <div class="flex items-center gap-2">
+            <span class="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0 shadow-sm">출</span>
+            <div class="flex-1">
+              <label class="block text-[9px] text-slate-600 font-semibold uppercase">출발지 선택</label>
+              <div class="flex gap-1">
+                <input id="nav-origin-search" type="search" placeholder="역 출구·시설명·주소 검색" aria-label="출발지 검색" class="min-w-0 flex-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800" />
+                <button type="button" id="nav-origin-search-btn" class="px-2 py-1 bg-brand-600 text-white rounded-lg text-xs">검색</button>
+                <button type="button" id="nav-origin-location-btn" class="px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs">현위치</button>
+              </div>
+              <p id="nav-origin-status" class="text-xs text-slate-600 mt-1" aria-live="polite">출발지를 검색하거나 현위치를 선택하세요.</p>
+              <div id="nav-origin-results" class="max-h-40 overflow-y-auto bg-white rounded-lg" role="list"></div>
+            </div>
+          </div>
+          
+          <div class="flex items-center gap-2 pt-1.5 border-t border-slate-200">
+            <span class="w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0 shadow-sm">도</span>
+            <div class="flex-1">
+              <span class="text-[9px] text-slate-600 font-semibold uppercase">도착지</span>
+              <div id="nav-destination-name" class="font-extrabold text-slate-900 text-xs truncate"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 경로 유형 탭 (무장애 안전경로 vs 최단 도보경로) -->
+        <p class="text-xs text-slate-600 mb-2">시각 선택 시 계단 회피 선호와 경로 주변 음향신호기 위치를 안내합니다. 신호기 위치는 경로 선택에 반영되지 않습니다.</p>
+        <div class="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl">
+          <button id="nav-tab-barrier-free" aria-pressed="true" onclick="NavigationEngine.setRouteType('barrier_free')" class="flex-1 py-1.5 px-2 rounded-lg bg-brand-600 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1.5">
+            <i class="fas fa-wheelchair"></i>
+            <span>계단 회피 선호 경로</span>
+          </button>
+          <button id="nav-tab-shortest" aria-pressed="false" onclick="NavigationEngine.setRouteType('shortest')" class="flex-1 py-1.5 px-2 rounded-lg text-slate-600 hover:text-slate-900 font-semibold text-xs transition flex items-center justify-center gap-1.5">
+            <i class="fas fa-walking"></i>
+            <span>일반 보행 경로</span>
+          </button>
+        </div>
+
+        <!-- 경로 요약 카드 (거리, 시간, 보행 취약점 개수) -->
+        <div id="nav-route-summary"></div>
+
+        <!-- 상세 경로 단계 & 중간 취약 구간 알림 리스트 -->
+        <div>
+          <h4 class="text-xs font-bold text-slate-900 mb-2 flex items-center justify-between">
+            <span class="flex items-center gap-1.5"><i class="fas fa-list-ol text-brand-600"></i>구간별 안내 & 주의 사항</span>
+            <span class="text-[10px] text-slate-600 font-normal">보라색 출입구 표시 확인</span>
+          </h4>
+          <div id="nav-steps-list" class="space-y-0.5"></div>
+        </div>
+
+        <!-- 외부 지도 앱 길찾기 바로가기 연동 -->
+        <div class="pt-2.5 border-t border-slate-100">
+          <span class="block text-[10px] font-bold text-slate-600 mb-1.5">외부 지도: 네이버·카카오는 장소 검색, 구글·OSM은 도보 길찾기</span>
+          <div class="grid grid-cols-2 gap-1.5 text-xs">
+            <a id="nav-link-naver" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-1.5 p-1.5 rounded-lg border border-slate-200 hover:border-green-500 hover:bg-green-50/50 transition font-semibold text-slate-700 text-[11px]">
+              <span class="text-green-600 font-black">N</span> 네이버 지도
+            </a>
+            <a id="nav-link-kakao" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-1.5 p-1.5 rounded-lg border border-slate-200 hover:border-yellow-500 hover:bg-yellow-50/50 transition font-semibold text-slate-700 text-[11px]">
+              <span class="text-yellow-600 font-black">K</span> 카카오맵
+            </a>
+            <a id="nav-link-google" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-1.5 p-1.5 rounded-lg border border-slate-200 hover:border-blue-500 hover:bg-blue-50/50 transition font-semibold text-slate-700 text-[11px]">
+              <span class="text-blue-600 font-black">G</span> 구글 지도
+            </a>
+            <a id="nav-link-osm" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-1.5 p-1.5 rounded-lg border border-slate-200 hover:border-purple-500 hover:bg-purple-50/50 transition font-semibold text-slate-700 text-[11px]">
+              <i class="fas fa-map text-purple-600"></i> OSM 경로
+            </a>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 하단 액션 버튼 바 -->
+      <div class="p-2.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+        <span class="text-[10px] text-slate-500 flex items-center gap-1">
+          <i class="fas fa-info-circle text-blue-500"></i> 지도를 움직여 경로 확인
+        </span>
+        <button onclick="NavigationEngine.closeModal()" class="px-3 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-900 text-white font-bold transition shadow-sm">
+          길찾기 종료
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 7. 모달: 사진 확대 뷰어 -->
+  <div id="photo-viewer-modal" style="z-index: 110" role="dialog" aria-modal="true" aria-label="사진 확대" class="fixed inset-0 bg-black/90 z-50 hidden flex flex-col items-center justify-center p-4">
+    <button aria-label="사진 닫기" onclick="DetailsPanel.closePhotoViewer()" class="absolute top-4 right-4 text-white text-2xl hover:text-slate-300">
+      <i class="fas fa-times"></i>
+    </button>
+    <div class="max-w-3xl w-full flex flex-col items-center">
+      <img id="photo-viewer-img" src="" alt="확대 사진" class="max-h-[80vh] rounded-xl object-contain shadow-2xl" />
+      <p id="photo-viewer-caption" class="text-white text-xs mt-3 text-center bg-black/50 px-4 py-1.5 rounded-full"></p>
+    </div>
+  </div>
+
+  <!-- 글로벌 토스트 알림 메시지 -->
+  <div id="global-toast" class="fixed bottom-6 right-6 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl transition-all duration-300 opacity-0 pointer-events-none transform translate-y-4 flex items-center gap-2">
+    <i class="fas fa-info-circle text-brand-400"></i>
+    <span id="toast-message">알림</span>
+  </div>
+
+  <!-- 외부 secret config 파일 로드 (비밀키 분리) -->
+  <!-- 비밀 설정 파일은 브라우저에 로드하지 않습니다. -->
+
+  <!-- 서비스 로직 스크립트 -->
+  <script src="js/config.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/map.js?v=uxaudit3"></script>
+  <script src="js/seocho-entrances.js"></script>
+  <script src="js/audio-signals.js"></script>
+  <script src="js/subway-exits.js?v=20261201-2"></script>
+  <script src="js/navigation.js?v=uxaudit3"></script>
+  <script src="js/filters.js?v=uxaudit3"></script>
+  <script src="js/details.js?v=uxaudit3"></script>
+  <script src="js/report.js?v=uxaudit3"></script>
+  <script src="js/seoul-api.js"></script>
+  <script src="js/app.js?v=uxaudit3"></script>
+</body>
+</html>
